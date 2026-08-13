@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>L2M Boss Tracker Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Kanit', sans-serif; background-color: #0f172a; color: #f8fafc; }
+        .glass { background: rgba(30, 41, 59, 0.7); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.1); }
+        
+        /* ซ่อนลูกศรของช่อง input number */
+        input[type=number]::-webkit-inner-spin-button, 
+        input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+        input[type=number] { -moz-appearance: textfield; }
+
+        /* การตั้งค่าโครงสร้างตารางแยกกล่อง */
+        .boss-table {
+            border-collapse: separate;
+            border-spacing: 0 12px;
+        }
+        
+        /* หัวตาราง */
+        .boss-table th {
+            background-color: rgba(30, 41, 59, 0.8);
+            border-top: 1px solid rgba(255, 255, 255, 0.05);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        .boss-table th:first-child { border-left: 1px solid rgba(255, 255, 255, 0.05); border-top-left-radius: 12px; border-bottom-left-radius: 12px; }
+        .boss-table th:last-child { border-right: 1px solid rgba(255, 255, 255, 0.05); border-top-right-radius: 12px; border-bottom-right-radius: 12px; }
+
+        /* กล่องข้อมูลบอส (แถว) */
+        .boss-row td {
+            border-top: 2px solid;
+            border-bottom: 2px solid;
+            backdrop-filter: blur(8px);
+        }
+        .boss-row td:first-child {
+            border-top-left-radius: 12px;
+            border-bottom-left-radius: 12px;
+        }
+        .boss-row td:last-child {
+            border-top-right-radius: 12px;
+            border-bottom-right-radius: 12px;
+        }
+
+        /* ---------------- แอนิเมชันกระพริบ และ สีกรอบสวยงาม ---------------- */
+        
+        @keyframes pulseAlive {
+            0%, 100% { 
+                border-color: rgba(16, 185, 129, 0.9); 
+                background-color: rgba(16, 185, 129, 0.15); 
+                box-shadow: 0 0 20px rgba(16, 185, 129, 0.25);
+            }
+            50% { 
+                border-color: rgba(16, 185, 129, 0.3); 
+                background-color: rgba(16, 185, 129, 0.05); 
+                box-shadow: 0 0 5px rgba(16, 185, 129, 0.05);
+            }
+        }
+
+        @keyframes pulseSoon5 {
+            0%, 100% { 
+                border-color: rgba(239, 68, 68, 1); 
+                background-color: rgba(239, 68, 68, 0.2); 
+                box-shadow: 0 0 25px rgba(239, 68, 68, 0.4);
+            }
+            50% { 
+                border-color: rgba(239, 68, 68, 0.4); 
+                background-color: rgba(239, 68, 68, 0.08); 
+                box-shadow: 0 0 10px rgba(239, 68, 68, 0.1);
+            }
+        }
+
+        .row-alive td { animation: pulseAlive 1.5s infinite ease-in-out; }
+        .row-soon5 td { animation: pulseSoon5 1s infinite ease-in-out; }
+        .row-soon30 td {
+            background-color: rgba(245, 158, 11, 0.15);
+            border-color: rgba(245, 158, 11, 0.8);
+            box-shadow: 0 4px 15px rgba(245, 158, 11, 0.15);
+        }
+        .row-cooldown td {
+            background-color: rgba(14, 165, 233, 0.08);
+            border-color: rgba(14, 165, 233, 0.6);
+            box-shadow: 0 2px 10px rgba(14, 165, 233, 0.1);
+        }
+        .row-nodata td {
+            background-color: rgba(30, 41, 59, 0.5);
+            border-color: rgba(100, 116, 139, 0.5);
+            opacity: 0.85;
+        }
+        .row-nodata:hover td {
+            opacity: 1;
+            border-color: rgba(100, 116, 139, 0.8);
+        }
+    </style>
+</head>
+<body class="p-3 md:p-6 min-h-screen">
+
+    <!-- Header & Dashboard Summary -->
+    <div class="w-full space-y-6">
+        <div class="flex flex-col md:flex-row justify-between items-center gap-4 glass p-6 rounded-2xl">
+            <div>
+                <h1 class="text-3xl font-bold text-amber-400">⚔️ L2M Boss Tracker Pro</h1>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+                <button onclick="toggleNotifications()" id="notifBtn" class="bg-slate-700/60 hover:bg-slate-600/80 text-slate-200 border border-slate-500/40 px-4 py-2 rounded-xl transition font-medium shadow-md">🔊 Voice Alert: Off</button>
+                <button onclick="openAddBossModal()" class="bg-amber-500/20 hover:bg-amber-500/40 text-amber-300 border border-amber-500/30 px-4 py-2 rounded-xl transition font-medium">+ เพิ่มบอส</button>
+                <button onclick="openManageBossModal()" class="bg-blue-500/20 hover:bg-blue-500/40 text-blue-300 border border-blue-500/30 px-4 py-2 rounded-xl transition font-medium">📝 ข้อมูลบอส</button>
+            </div>
+        </div>
+
+        <!-- Stat Cards -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div class="glass p-4 rounded-xl text-center">
+                <span class="text-slate-400 text-xs">บอสทั้งหมด</span>
+                <div id="statTotal" class="text-2xl font-bold text-slate-200">0</div>
+            </div>
+            <div class="glass p-4 rounded-xl text-center border-l-4 border-emerald-500">
+                <span class="text-slate-400 text-xs">เกิดแล้ว (ALIVE)</span>
+                <div id="statAlive" class="text-2xl font-bold text-emerald-400">0</div>
+            </div>
+            <div class="glass p-4 rounded-xl text-center border-l-4 border-red-500">
+                <span class="text-slate-400 text-xs">ใกล้เกิด (&lt; 5 นาที)</span>
+                <div id="statSoon5" class="text-2xl font-bold text-red-400">0</div>
+            </div>
+            <div class="glass p-4 rounded-xl text-center border-l-4 border-amber-500">
+                <span class="text-slate-400 text-xs">ใกล้เกิด (&lt; 30 นาที)</span>
+                <div id="statSoon30" class="text-2xl font-bold text-amber-400">0</div>
+            </div>
+        </div>
+
+        <!-- Controls: Search, Invasion Toggle & Filters -->
+        <div class="flex flex-col md:flex-row justify-between items-center gap-4 glass p-4 rounded-xl">
+            <div class="flex items-center gap-3 w-full md:w-auto flex-wrap">
+                <input type="text" id="searchInput" oninput="renderTable()" placeholder="🔍 ค้นหาชื่อบอส..." 
+                    class="bg-slate-900 border border-slate-700 px-4 py-2 rounded-xl w-full md:w-64 focus:outline-none focus:border-amber-500 text-base">
+                <button onclick="toggleInvasion()" id="invasionBtn" class="px-4 py-2 rounded-xl bg-purple-500/20 hover:bg-purple-500/40 text-purple-300 border border-purple-500/40 font-semibold text-sm transition shadow-md">⚔️ Invasion (ปิด)</button>
+            </div>
+            <div class="flex gap-2 overflow-x-auto w-full md:w-auto">
+                <button onclick="setFilter('ALL')" id="filterALL" class="filter-btn px-4 py-2 rounded-xl bg-amber-500 text-slate-900 font-semibold text-sm">ทั้งหมด</button>
+                <button onclick="setFilter('ALIVE')" id="filterALIVE" class="filter-btn px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-sm">เกิดแล้ว</button>
+                <button onclick="setFilter('SOON5')" id="filterSOON5" class="filter-btn px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-sm">ใกล้เกิด &lt; 5 น.</button>
+                <button onclick="setFilter('SOON30')" id="filterSOON30" class="filter-btn px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-sm">ใกล้เกิด &lt; 30 น.</button>
+            </div>
+        </div>
+
+        <!-- Boss Table Layout (Dynamic Split for Invasion) -->
+        <div id="tablesContainer" class="grid grid-cols-1 gap-6 pb-10 transition-all duration-300 w-full">
+            <!-- Table Set 1 (Main Server) -->
+            <div class="overflow-x-auto glass p-4 rounded-2xl relative">
+                <div class="flex justify-between items-center mb-3 px-2">
+                    <div id="set1Title" class="text-amber-400 font-bold text-lg hidden">🌐 Main Server</div>
+                    <button onclick="resetTableSet(1)" class="ml-auto px-5 py-2 bg-slate-700/60 hover:bg-slate-600/80 text-slate-200 border border-slate-500/40 rounded-xl text-sm font-bold transition shadow-md flex items-center gap-1.5">🔄 Reset</button>
+                </div>
+                <table class="w-full text-left text-base boss-table">
+                    <thead class="text-slate-400 uppercase text-sm">
+                        <tr>
+                            <th class="p-4 w-[35%]">ชื่อบอส</th>
+                            <th class="p-4 text-white w-[15%]">เวลาตายล่าสุด</th>
+                            <th class="p-4 text-emerald-400 w-[15%]">เวลาเกิดถัดไป</th>
+                            <th class="p-4 text-center w-[20%]">นับถอยหลัง</th>
+                            <th class="p-4 text-center w-[15%]">จัดการ</th>
+                        </tr>
+                    </thead>
+                    <tbody id="bossTableBody1">
+                        <!-- Data populated by JS -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Table Set 2 (Invasion) -->
+            <div id="invasionContainer" class="overflow-x-auto glass p-4 rounded-2xl hidden border border-purple-500/30 relative">
+                <div class="flex justify-between items-center mb-3 px-2">
+                    <div class="text-purple-400 font-bold text-lg">⚔️ Invasion</div>
+                    <button onclick="resetTableSet(2)" class="ml-auto px-5 py-2 bg-slate-700/60 hover:bg-slate-600/80 text-slate-200 border border-slate-500/40 rounded-xl text-sm font-bold transition shadow-md flex items-center gap-1.5">🔄 Reset</button>
+                </div>
+                <table class="w-full text-left text-base boss-table">
+                    <thead class="text-slate-400 uppercase text-sm">
+                        <tr>
+                            <th class="p-4 w-[35%]">ชื่อบอส</th>
+                            <th class="p-4 text-white w-[15%]">เวลาตายล่าสุด</th>
+                            <th class="p-4 text-emerald-400 w-[15%]">เวลาเกิดถัดไป</th>
+                            <th class="p-4 text-center w-[20%]">นับถอยหลัง</th>
+                            <th class="p-4 text-center w-[15%]">จัดการ</th>
+                        </tr>
+                    </thead>
+                    <tbody id="bossTableBody2">
+                        <!-- Data populated by JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal for Recording Boss Death Time -->
+    <div id="bossModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-4 z-50">
+        <div class="bg-slate-900 p-6 rounded-2xl w-full max-w-sm space-y-5 shadow-2xl border border-red-500/40">
+            <h2 class="text-xl font-bold text-red-400 border-b border-slate-800 pb-2">💀 บันทึกเวลาบอสตาย</h2>
+            <input type="hidden" id="activeSet">
+            <input type="hidden" id="bossId">
+
+            <div>
+                <label class="text-sm text-red-400 font-semibold block mb-2">📅 วันที่ตาย</label>
+                <input type="date" id="inputKilledDate" class="w-full bg-slate-800 border border-red-500/30 p-3 rounded-xl focus:border-red-500 outline-none text-red-100 font-medium text-lg transition">
+            </div>
+
+            <div>
+                <label class="text-sm text-red-400 font-semibold block mb-2">⏰ เวลาที่ตาย (ชั่วโมง : นาที)</label>
+                <div class="flex items-center gap-2">
+                    <input type="number" id="inputKilledHour" min="0" max="23" placeholder="00" class="w-full bg-slate-800 border border-red-500/30 p-3 rounded-xl focus:border-red-500 outline-none text-red-100 font-bold text-xl text-center transition">
+                    <span class="text-red-500 font-bold text-2xl">:</span>
+                    <input type="number" id="inputKilledMinute" min="0" max="59" placeholder="00" class="w-full bg-slate-800 border border-red-500/30 p-3 rounded-xl focus:border-red-500 outline-none text-red-100 font-bold text-xl text-center transition">
+                </div>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-4">
+                <button onclick="closeModal()" class="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 rounded-lg text-slate-300 transition font-medium">ยกเลิก</button>
+                <button onclick="saveBoss()" class="px-5 py-2.5 bg-red-500 hover:bg-red-600 text-slate-900 font-bold rounded-lg transition">บันทึกเวลาตาย</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal for Adding New Boss -->
+    <div id="addBossModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden flex items-center justify-center p-4 z-50">
+        <div class="glass bg-slate-900 p-6 rounded-2xl w-full max-w-sm space-y-4 shadow-2xl">
+            <h2 class="text-xl font-bold text-amber-400 border-b border-slate-800 pb-2">➕ เพิ่มบอสใหม่</h2>
+            <div>
+                <label class="text-sm text-slate-300 font-semibold block mb-1">ชื่อบอส</label>
+                <input type="text" id="addBossName" placeholder="เช่น Balrog (บาลร็อก)" class="w-full bg-slate-800 border border-slate-700 p-3 rounded-xl focus:border-amber-500 outline-none text-slate-200 text-base">
+            </div>
+            <div>
+                <label class="text-sm text-slate-300 font-semibold block mb-1">โอกาสดรอป (%)</label>
+                <input type="number" id="addBossChance" placeholder="100" value="100" class="w-full bg-slate-800 border border-slate-700 p-3 rounded-xl focus:border-amber-500 outline-none text-slate-200 text-base">
+            </div>
+            <div>
+                <label class="text-sm text-slate-300 font-semibold block mb-1">คูลดาวน์ (ชั่วโมง)</label>
+                <input type="number" id="addBossCooldown" placeholder="6" value="6" class="w-full bg-slate-800 border border-slate-700 p-3 rounded-xl focus:border-amber-500 outline-none text-slate-200 text-base">
+            </div>
+            <div class="flex justify-end gap-2 pt-4">
+                <button onclick="closeAddBossModal()" class="px-5 py-2 bg-slate-800 hover:bg-slate-700 rounded-lg text-slate-300 transition font-medium">ยกเลิก</button>
+                <button onclick="saveNewBoss()" class="px-5 py-2 bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold rounded-lg transition">เพิ่มบอส</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal for Managing/Editing Boss Info -->
+    <div id="manageBossModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden flex items-center justify-center p-4 z-50">
+        <div class="glass bg-slate-900 p-6 rounded-2xl w-full max-w-sm space-y-4 shadow-2xl">
+            <h2 class="text-xl font-bold text-blue-400 border-b border-slate-800 pb-2">📝 จัดการข้อมูลบอส</h2>
+            <div>
+                <label class="text-sm text-slate-400 font-semibold block mb-1">เลือกบอสที่ต้องการแก้ไข</label>
+                <select id="manageBossSelect" onchange="loadManageBossData()" class="w-full bg-slate-800 border border-slate-700 p-3 rounded-xl focus:border-blue-500 outline-none text-slate-200 cursor-pointer text-base">
+                </select>
+            </div>
+            <input type="hidden" id="manageBossId">
+            <div class="pt-2">
+                <label class="text-sm text-slate-300 font-semibold block mb-1">ชื่อบอส</label>
+                <input type="text" id="manageBossName" class="w-full bg-slate-800 border border-slate-700 p-3 rounded-xl focus:border-blue-500 outline-none text-slate-200 text-base">
+            </div>
+            <div>
+                <label class="text-sm text-slate-300 font-semibold block mb-1">โอกาสดรอป (%)</label>
+                <input type="number" id="manageBossChance" class="w-full bg-slate-800 border border-slate-700 p-3 rounded-xl focus:border-blue-500 outline-none text-slate-200 text-base">
+            </div>
+            <div>
+                <label class="text-sm text-slate-300 font-semibold block mb-1">คูลดาวน์ (ชั่วโมง)</label>
+                <input type="number" id="manageBossCooldown" class="w-full bg-slate-800 border border-slate-700 p-3 rounded-xl focus:border-blue-500 outline-none text-slate-200 text-base">
+            </div>
+            <div class="flex justify-between items-center pt-4 border-t border-slate-800 mt-2">
+                <button onclick="deleteManagedBoss()" class="px-4 py-2 bg-red-500/10 hover:bg-red-500/30 text-red-400 rounded-lg transition text-sm font-semibold">🗑️ ลบบอส</button>
+                <div class="flex gap-2">
+                    <button onclick="closeManageBossModal()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 rounded-lg text-slate-300 transition font-medium">ยกเลิก</button>
+                    <button onclick="saveManagedBoss()" class="px-4 py-2 bg-blue-500 hover:bg-blue-600 text-slate-900 font-bold rounded-lg transition">บันทึก</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const initialBosses = [
+            { id: 1, name: "Valefar (Tempest)", chance: 50, cooldown: 6, lastKilled: null },
+            { id: 2, name: "Landor", chance: 100, cooldown: 9, lastKilled: null },
+            { id: 3, name: "Stonegeist", chance: 100, cooldown: 7, lastKilled: null },
+            { id: 4, name: "Tromba", chance: 50, cooldown: 7, lastKilled: null },
+            { id: 5, name: "Repiro", chance: 50, cooldown: 7, lastKilled: null },
+            { id: 6, name: "Rahha", chance: 100, cooldown: 33, lastKilled: null },
+            { id: 7, name: "Hisilrome", chance: 50, cooldown: 6, lastKilled: null },
+            { id: 8, name: "Queen Ant", chance: 33, cooldown: 6, lastKilled: null },
+            { id: 9, name: "C7 Core", chance: 33, cooldown: 10, lastKilled: null },
+            { id: 10, name: "Cruma M", chance: 100, cooldown: 8, lastKilled: null },
+            { id: 11, name: "C3 Cruma", chance: 100, cooldown: 8, lastKilled: null },
+            { id: 12, name: "Selu", chance: 33, cooldown: 12, lastKilled: null },
+            { id: 13, name: "Balbo", chance: 50, cooldown: 12, lastKilled: null },
+            { id: 14, name: "Andras", chance: 50, cooldown: 15, lastKilled: null },
+            { id: 15, name: "Basila", chance: 50, cooldown: 4, lastKilled: null },
+            { id: 16, name: "Behemoth", chance: 100, cooldown: 9, lastKilled: null },
+            { id: 17, name: "Black Lily", chance: 100, cooldown: 12, lastKilled: null },
+            { id: 18, name: "Breka", chance: 50, cooldown: 6, lastKilled: null },
+            { id: 19, name: "Cabrio", chance: 50, cooldown: 12, lastKilled: null },
+            { id: 20, name: "Chertuba", chance: 50, cooldown: 6, lastKilled: null },
+            { id: 21, name: "Coroon", chance: 100, cooldown: 12, lastKilled: null },
+            { id: 22, name: "Dragon Beast", chance: 33, cooldown: 12, lastKilled: null },
+            { id: 23, name: "Enkura", chance: 50, cooldown: 6, lastKilled: null },
+            { id: 24, name: "Felis", chance: 50, cooldown: 3, lastKilled: null },
+            { id: 25, name: "Flynt", chance: 33, cooldown: 5, lastKilled: null },
+            { id: 26, name: "Gahareth", chance: 50, cooldown: 9, lastKilled: null },
+            { id: 27, name: "Glaki", chance: 100, cooldown: 8, lastKilled: null },
+            { id: 28, name: "Haff", chance: 33, cooldown: 20, lastKilled: null },
+            { id: 29, name: "C6 Katan", chance: 100, cooldown: 10, lastKilled: null },
+            { id: 30, name: "Kelsus", chance: 50, cooldown: 10, lastKilled: null },
+            { id: 31, name: "Matura", chance: 50, cooldown: 6, lastKilled: null },
+            { id: 32, name: "Medusa", chance: 100, cooldown: 10, lastKilled: null },
+            { id: 33, name: "Mirror", chance: 100, cooldown: 11, lastKilled: null },
+            { id: 34, name: "Olkuth", chance: 100, cooldown: 24, lastKilled: null },
+            { id: 35, name: "Ofren", chance: 33, cooldown: 24, lastKilled: null },
+            { id: 36, name: "Pan Draeed", chance: 100, cooldown: 12, lastKilled: null },
+            { id: 37, name: "Pan Narod", chance: 50, cooldown: 5, lastKilled: null },
+            { id: 38, name: "Samuel", chance: 33, cooldown: 12, lastKilled: null },
+            { id: 39, name: "Sarka", chance: 100, cooldown: 10, lastKilled: null },
+            { id: 40, name: "Savan", chance: 100, cooldown: 12, lastKilled: null },
+            { id: 41, name: "Talakin", chance: 100, cooldown: 10, lastKilled: null },
+            { id: 42, name: "Talkin", chance: 33, cooldown: 8, lastKilled: null },
+            { id: 43, name: "Thanatos", chance: 33, cooldown: 25, lastKilled: null },
+            { id: 44, name: "Timitris", chance: 100, cooldown: 8, lastKilled: null },
+            { id: 45, name: "Timiniel", chance: 100, cooldown: 8, lastKilled: null }
+        ];
+
+        let bosses1 = JSON.parse(localStorage.getItem('l2m_bosses_1')) || JSON.parse(JSON.stringify(initialBosses));
+        let bosses2 = JSON.parse(localStorage.getItem('l2m_bosses_2')) || JSON.parse(JSON.stringify(initialBosses)).map(b => ({ ...b, lastKilled: null }));
+        let currentFilter = 'ALL';
+        let invasionActive = false;
+        let voiceNotificationsEnabled = localStorage.getItem('l2m_voice_notif') === 'true';
+        let notifiedCache = {};
+        let femaleVoice = null;
+
+        function loadVoices() {
+            if (!('speechSynthesis' in window)) return;
+            const voices = window.speechSynthesis.getVoices();
+            // ค้นหาเสียงภาษาอังกฤษที่เป็นผู้หญิง (พยายามเลือก Microsoft Zira, Google US English หญิง, หรือที่มีคำว่า female / zira / natural)
+            femaleVoice = voices.find(v => v.lang.startsWith('en') && (v.name.includes('Female') || v.name.includes('Zira') || v.name.includes('Natural') || v.name.includes('Google US English'))) || voices.find(v => v.lang.startsWith('en')) || voices[0];
+        }
+
+        if ('speechSynthesis' in window) {
+            window.speechSynthesis.onvoiceschanged = loadVoices;
+            loadVoices();
+        }
+
+        function initVoiceNotificationUI() {
+            const btn = document.getElementById('notifBtn');
+            if (voiceNotificationsEnabled) {
+                btn.className = "px-4 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/40 text-emerald-300 border border-emerald-500/40 font-semibold text-sm transition shadow-md";
+                btn.innerText = "🔊 Voice Alert: On";
+            } else {
+                btn.className = "px-4 py-2 rounded-xl bg-slate-700/60 hover:bg-slate-600/80 text-slate-200 border border-slate-500/40 px-4 py-2 rounded-xl transition font-medium shadow-md";
+                btn.innerText = "🔊 Voice Alert: Off";
+            }
+        }
+
+        function toggleNotifications() {
+            voiceNotificationsEnabled = !voiceNotificationsEnabled;
+            localStorage.setItem('l2m_voice_notif', voiceNotificationsEnabled);
+            initVoiceNotificationUI();
+            if (voiceNotificationsEnabled) {
+                speakText("Voice alert enabled");
+            }
+        }
+
+        function speakText(text) {
+            if (!voiceNotificationsEnabled || !('speechSynthesis' in window)) return;
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(text);
+            if (femaleVoice) {
+                utterance.voice = femaleVoice;
+            }
+            utterance.lang = 'en-US';
+            utterance.rate = 1.0;
+            window.speechSynthesis.speak(utterance);
+        }
+
+        function checkVoiceAlerts(list, setNum, serverName) {
+            if (!voiceNotificationsEnabled) return;
+            loadVoices(); // โหลดเสียงซ้ำเผื่อเบราว์เซอร์ยังโหลดไม่เสร็จตอนเริ่มหน้าเว็บ
+            const now = Date.now();
+
+            list.forEach(boss => {
+                if (!boss.lastKilled) return;
+                const nextSpawn = boss.lastKilled + (boss.cooldown * 3600 * 1000);
+                const remaining = nextSpawn - now;
+
+                if (remaining > 0) {
+                    const minutesLeft = remaining / 60000;
+
+                    // แจ้งเตือนก่อน 5 นาที
+                    if (minutesLeft > 4.8 && minutesLeft <= 5.2) {
+                        const cacheKey = `${setNum}_${boss.id}_5`;
+                        if (!notifiedCache[cacheKey]) {
+                            speakText(`${boss.name} on ${serverName} remaining 5 minutes`);
+                            notifiedCache[cacheKey] = true;
+                        }
+                    }
+
+                    // แจ้งเตือนก่อน 2 นาที
+                    if (minutesLeft > 1.8 && minutesLeft <= 2.2) {
+                        const cacheKey = `${setNum}_${boss.id}_2`;
+                        if (!notifiedCache[cacheKey]) {
+                            speakText(`${boss.name} on ${serverName} remaining 2 minutes`);
+                            notifiedCache[cacheKey] = true;
+                        }
+                    }
+                }
+            });
+        }
+
+        function saveData() {
+            localStorage.setItem('l2m_bosses_1', JSON.stringify(bosses1));
+            localStorage.setItem('l2m_bosses_2', JSON.stringify(bosses2));
+            renderTable();
+        }
+
+        function resetTableSet(setNum) {
+            const name = setNum === 1 ? "Main Server" : "Invasion";
+            if (confirm(`ต้องการรีเซ็ตเวลาตายของบอสทั้งหมดใน '${name}' หรือไม่?`)) {
+                if (setNum === 1) {
+                    bosses1 = bosses1.map(b => ({ ...b, lastKilled: null }));
+                } else {
+                    bosses2 = bosses2.map(b => ({ ...b, lastKilled: null }));
+                }
+                saveData();
+            }
+        }
+
+        function toggleInvasion() {
+            invasionActive = !invasionActive;
+            const btn = document.getElementById('invasionBtn');
+            const container = document.getElementById('tablesContainer');
+            const invasionBox = document.getElementById('invasionContainer');
+            const set1Title = document.getElementById('set1Title');
+
+            if (invasionActive) {
+                btn.className = "px-4 py-2 rounded-xl bg-purple-500 text-slate-900 font-bold text-sm transition shadow-md";
+                btn.innerText = "⚔️ Invasion (เปิด)";
+                container.className = "grid grid-cols-1 md:grid-cols-2 gap-6 pb-10 transition-all duration-300 w-full";
+                invasionBox.classList.remove('hidden');
+                set1Title.classList.remove('hidden');
+            } else {
+                btn.className = "px-4 py-2 rounded-xl bg-purple-500/20 hover:bg-purple-500/40 text-purple-300 border border-purple-500/40 font-semibold text-sm transition shadow-md";
+                btn.innerText = "⚔️ Invasion (ปิด)";
+                container.className = "grid grid-cols-1 gap-6 pb-10 transition-all duration-300 w-full";
+                invasionBox.classList.add('hidden');
+                set1Title.classList.add('hidden');
+            }
+            renderTable();
+        }
+
+        function setFilter(filter) {
+            currentFilter = filter;
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                btn.className = 'filter-btn px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-sm';
+            });
+            document.getElementById(`filter${filter}`).className = 'filter-btn px-4 py-2 rounded-xl bg-amber-500 text-slate-900 font-semibold text-sm';
+            renderTable();
+        }
+
+        function skipSpawn(setNum, id) {
+            const targetList = (setNum === 1) ? bosses1 : bosses2;
+            const boss = targetList.find(b => b.id === id);
+            if (boss && boss.lastKilled !== null) {
+                boss.lastKilled = boss.lastKilled + (boss.cooldown * 3600 * 1000);
+                saveData();
+            }
+        }
+
+        function openModal(setNum, id) {
+            const modal = document.getElementById('bossModal');
+            modal.classList.remove('hidden');
+            document.getElementById('activeSet').value = setNum;
+            document.getElementById('bossId').value = id;
+            
+            const now = new Date();
+            const yyyy = now.getFullYear();
+            const mm = String(now.getMonth() + 1).padStart(2, '0');
+            const dd = String(now.getDate()).padStart(2, '0');
+            const hh = String(now.getHours()).padStart(2, '0');
+            const min = String(now.getMinutes()).padStart(2, '0');
+            
+            document.getElementById('inputKilledDate').value = `${yyyy}-${mm}-${dd}`;
+            document.getElementById('inputKilledHour').value = hh;
+            document.getElementById('inputKilledMinute').value = min;
+        }
+
+        function closeModal() {
+            document.getElementById('bossModal').classList.add('hidden');
+        }
+
+        function saveBoss() {
+            const setNum = parseInt(document.getElementById('activeSet').value);
+            const id = document.getElementById('bossId').value;
+            const dateVal = document.getElementById('inputKilledDate').value;
+            
+            let hourVal = document.getElementById('inputKilledHour').value || '00';
+            let minVal = document.getElementById('inputKilledMinute').value || '00';
+            hourVal = String(hourVal).padStart(2, '0');
+            minVal = String(minVal).padStart(2, '0');
+
+            let lastKilled;
+            if (dateVal && hourVal && minVal) {
+                lastKilled = new Date(`${dateVal}T${hourVal}:${minVal}:00`).getTime();
+            } else {
+                lastKilled = Date.now();
+            }
+
+            const targetList = (setNum === 1) ? bosses1 : bosses2;
+            const boss = targetList.find(b => b.id == id);
+            if (boss) {
+                boss.lastKilled = lastKilled;
+                delete notifiedCache[`${setNum}_${boss.id}_5`];
+                delete notifiedCache[`${setNum}_${boss.id}_2`];
+            }
+            closeModal();
+            saveData();
+        }
+
+        function openAddBossModal() {
+            document.getElementById('addBossName').value = '';
+            document.getElementById('addBossChance').value = '100';
+            document.getElementById('addBossCooldown').value = '6';
+            document.getElementById('addBossModal').classList.remove('hidden');
+        }
+
+        function closeAddBossModal() {
+            document.getElementById('addBossModal').classList.add('hidden');
+        }
+
+        function saveNewBoss() {
+            const name = document.getElementById('addBossName').value.trim();
+            const chance = parseInt(document.getElementById('addBossChance').value) || 100;
+            const cooldown = parseFloat(document.getElementById('addBossCooldown').value) || 6;
+
+            if (!name) return alert("กรุณากรอกชื่อบอส");
+
+            const newId = bosses1.length > 0 ? Math.max(...bosses1.map(b => b.id), ...bosses2.map(b => b.id)) + 1 : 1;
+            const newBoss = { id: newId, name: name, chance: chance, cooldown: cooldown, lastKilled: null };
+            
+            bosses1.push(newBoss);
+            bosses2.push({ ...newBoss });
+
+            closeAddBossModal();
+            saveData();
+        }
+
+        function openManageBossModal() {
+            if (bosses1.length === 0) {
+                alert("ไม่มีข้อมูลบอสในระบบ");
+                return;
+            }
+            const select = document.getElementById('manageBossSelect');
+            select.innerHTML = '';
+            const sorted = [...bosses1].sort((a, b) => a.name.localeCompare(b.name));
+            sorted.forEach(b => {
+                select.innerHTML += `<option value="${b.id}">${b.name}</option>`;
+            });
+            document.getElementById('manageBossModal').classList.remove('hidden');
+            loadManageBossData(); 
+        }
+
+        function loadManageBossData() {
+            const id = parseInt(document.getElementById('manageBossSelect').value);
+            const boss = bosses1.find(b => b.id === id);
+            if (boss) {
+                document.getElementById('manageBossId').value = boss.id;
+                document.getElementById('manageBossName').value = boss.name;
+                document.getElementById('manageBossChance').value = boss.chance;
+                document.getElementById('manageBossCooldown').value = boss.cooldown;
+            }
+        }
+
+        function closeManageBossModal() {
+            document.getElementById('manageBossModal').classList.add('hidden');
+        }
+
+        function saveManagedBoss() {
+            const id = parseInt(document.getElementById('manageBossId').value);
+            const name = document.getElementById('manageBossName').value.trim();
+            const chance = parseInt(document.getElementById('manageBossChance').value) || 100;
+            const cooldown = parseFloat(document.getElementById('manageBossCooldown').value) || 6;
+
+            if (!name) return alert("กรุณากรอกชื่อบอส");
+
+            [bosses1, bosses2].forEach(list => {
+                const b = list.find(item => item.id === id);
+                if (b) {
+                    b.name = name;
+                    b.chance = chance;
+                    b.cooldown = cooldown;
+                }
+            });
+            saveData();
+            closeManageBossModal();
+        }
+
+        function deleteManagedBoss() {
+            const id = parseInt(document.getElementById('manageBossId').value);
+            if (confirm("ยืนยันที่จะลบบอสตัวนี้ออกจากระบบถาวรใช่หรือไม่?")) {
+                bosses1 = bosses1.filter(b => b.id !== id);
+                bosses2 = bosses2.filter(b => b.id !== id);
+                saveData();
+                closeManageBossModal();
+            }
+        }
+
+        function formatTime(timestamp) {
+            if (!timestamp) return "-";
+            const date = new Date(timestamp);
+            return date.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+        }
+
+        function renderTableSet(list, tbodyId, setNum) {
+            const tbody = document.getElementById(tbodyId);
+            const search = document.getElementById('searchInput').value.toLowerCase();
+            const now = Date.now();
+
+            let alive = 0, soon5 = 0, soon30 = 0;
+
+            const sorted = [...list].sort((a, b) => {
+                const nextA = a.lastKilled ? a.lastKilled + (a.cooldown * 3600 * 1000) : Infinity;
+                const nextB = b.lastKilled ? b.lastKilled + (b.cooldown * 3600 * 1000) : Infinity;
+                return nextA - nextB;
+            });
+
+            tbody.innerHTML = '';
+
+            sorted.forEach(boss => {
+                const nextSpawn = boss.lastKilled ? boss.lastKilled + (boss.cooldown * 3600 * 1000) : null;
+                const remaining = nextSpawn ? nextSpawn - now : null;
+
+                let status = 'NO DATA';
+                let countdownText = '--:--:--';
+                let statusColorClass = 'text-slate-400';
+                let rowClass = "boss-row transition duration-300 hover:brightness-110 ";
+
+                if (boss.lastKilled === null) {
+                    status = 'NO DATA';
+                    rowClass += 'row-nodata';
+                    statusColorClass = 'text-slate-500';
+                } else if (remaining <= 0) {
+                    status = 'ALIVE';
+                    rowClass += 'row-alive';
+                    statusColorClass = 'text-emerald-400';
+                    countdownText = `<span class="${statusColorClass} font-bold animate-pulse text-base">เกิดแล้ว</span>`;
+                    alive++;
+                } else if (remaining <= 5 * 60 * 1000) {
+                    status = 'SOON5';
+                    rowClass += 'row-soon5';
+                    statusColorClass = 'text-red-400';
+                    soon5++;
+                } else if (remaining <= 30 * 60 * 1000) {
+                    status = 'SOON30';
+                    rowClass += 'row-soon30';
+                    statusColorClass = 'text-amber-400';
+                    soon30++;
+                } else {
+                    status = 'COOLDOWN';
+                    rowClass += 'row-cooldown';
+                    statusColorClass = 'text-sky-400';
+                }
+
+                if (remaining > 0 && boss.lastKilled !== null) {
+                    const d = Math.floor(remaining / (24 * 3600000));
+                    const h = Math.floor((remaining % (24 * 3600000)) / 3600000).toString().padStart(2, '0');
+                    const m = Math.floor((remaining % 3600000) / 60000).toString().padStart(2, '0');
+                    const s = Math.floor((remaining % 60000) / 1000).toString().padStart(2, '0');
+                    
+                    let timeStr = d > 0 ? `${d} วัน ${h}:${m}:${s}` : `${Math.floor(remaining / 3600000).toString().padStart(2, '0')}:${m}:${s}`;
+                    countdownText = `<span class="${statusColorClass} font-bold text-base">${timeStr}</span>`;
+                } else if (boss.lastKilled === null) {
+                    countdownText = `<span class="${statusColorClass} font-bold text-base">--:--:--</span>`;
+                }
+
+                if (currentFilter !== 'ALL') {
+                    if (currentFilter === 'ALIVE' && status !== 'ALIVE') return;
+                    if (currentFilter === 'SOON5' && status !== 'SOON5') return;
+                    if (currentFilter === 'SOON30' && status !== 'SOON30') return;
+                }
+
+                if (search && !boss.name.toLowerCase().includes(search)) return;
+
+                let skipButtonHtml = (status === 'ALIVE') ? `<button onclick="skipSpawn(${setNum}, ${boss.id})" title="บอสไม่เกิด ข้ามไปรอบถัดไป" class="px-2 py-1 bg-yellow-500/20 hover:bg-yellow-500/40 text-yellow-400 border border-yellow-500/40 rounded-lg text-xs font-bold transition shadow-md whitespace-nowrap">❌ ไม่เกิด</button>` : '';
+
+                const tr = document.createElement('tr');
+                tr.className = rowClass;
+                tr.innerHTML = `
+                    <td class="p-4">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="font-bold text-slate-100 text-base">${boss.name}</span>
+                            <span class="px-1.5 py-0.5 bg-slate-800/90 text-amber-400 border border-amber-500/30 rounded text-[11px] font-semibold">${boss.chance}%</span>
+                            <span class="px-1.5 py-0.5 bg-sky-950/70 text-sky-300 border border-sky-500/30 rounded text-[11px] font-semibold">+${boss.cooldown}ชม.</span>
+                        </div>
+                    </td>
+                    <td class="p-4 text-white font-semibold text-sm">${formatTime(boss.lastKilled)}</td>
+                    <td class="p-4 text-emerald-400 font-bold text-sm">${boss.lastKilled ? formatTime(nextSpawn) : '-'}</td>
+                    <td class="p-4 text-center font-mono">${countdownText}</td>
+                    <td class="p-4 text-center">
+                        <div class="flex items-center justify-center gap-1">
+                            <button onclick="openModal(${setNum}, ${boss.id})" title="ระบุเวลาบอสตาย" class="px-2.5 py-1 bg-red-500/20 hover:bg-red-500/40 text-red-400 border border-red-500/40 rounded-lg text-xs font-bold transition shadow-md whitespace-nowrap">💀 ตาย</button>
+                            ${skipButtonHtml}
+                        </div>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            return { alive, soon5, soon30, total: list.length };
+        }
+
+        function renderTable() {
+            checkVoiceAlerts(bosses1, 1, "Main Server");
+            const stats1 = renderTableSet(bosses1, 'bossTableBody1', 1);
+            let totalAlive = stats1.alive, totalSoon5 = stats1.soon5, totalSoon30 = stats1.soon30, totalCount = stats1.total;
+
+            if (invasionActive) {
+                checkVoiceAlerts(bosses2, 2, "Invasion");
+                const stats2 = renderTableSet(bosses2, 'bossTableBody2', 2);
+                totalAlive += stats2.alive;
+                totalSoon5 += stats2.soon5;
+                totalSoon30 += stats2.soon30;
+                totalCount += stats2.total;
+            }
+
+            document.getElementById('statTotal').innerText = totalCount;
+            document.getElementById('statAlive').innerText = totalAlive;
+            document.getElementById('statSoon5').innerText = totalSoon5;
+            document.getElementById('statSoon30').innerText = totalSoon30;
+        }
+
+        initVoiceNotificationUI();
+        setInterval(renderTable, 1000);
+        renderTable();
+    </script>
+</body>
+</html>
